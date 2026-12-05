@@ -7,6 +7,7 @@ import { CampaignTabs } from '../../_components/dashboard-nav';
 import { PhotoManager } from '../../_components/photo-manager';
 import { StatusActions } from '../../_components/status-actions';
 import { IdentityCallout } from '../../_components/identity-callout';
+import { SocialPostGenerator } from '../../_components/social-post-generator';
 import { categories, identity, myCampaigns } from '../../_lib/data';
 import { canEdit, STATUS_LABEL, type CampaignStatus } from '../../_lib/types';
 
@@ -106,6 +107,7 @@ export default async function EditCampaignPage({
             <h2 id="details-title">Details</h2>
             <CampaignForm campaign={campaign} categories={cats} />
           </section>
+          {isPublic && <SocialPostGenerator campaignId={campaign.id} />}
         </div>
         <aside className="dashboard-side">
           <section className="dashboard-panel" aria-labelledby="status-title">
