@@ -1,7 +1,8 @@
 ---
-status: in-progress
-branch: feat/organisation-verification
-pr: 61
+status: shipped
+branch: feat/organisation-campaigns-and-payouts
+pr: 66
+shipped: 2026-12-05
 type: feature
 area: accounts
 milestone: 7
