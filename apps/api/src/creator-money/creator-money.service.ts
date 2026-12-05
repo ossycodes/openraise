@@ -9,6 +9,7 @@ import {
   type PaymentProvider,
 } from '../payments/payment-provider.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
 
 const PAGE_SIZE = 25;
 /** Withdrawals whose money is held but not yet settled or returned */
@@ -26,6 +27,7 @@ export class CreatorMoneyService {
     private readonly ledger: LedgerService,
     private readonly fees: FeesService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider | null,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
 
   async summary(user: AuthUser, campaignId: string) {
@@ -136,11 +138,7 @@ export class CreatorMoneyService {
 
   /** The campaign if `user` owns it; 404 otherwise, so ids can't be probed. */
   private async owned(user: AuthUser, campaignId: string) {
-    const campaign = await this.prisma.campaign.findFirst({
-      where: { id: campaignId, ownerId: user.id },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    return campaign;
+    return this.organisationAccess.campaign(user, campaignId, 'money');
   }
 }
 

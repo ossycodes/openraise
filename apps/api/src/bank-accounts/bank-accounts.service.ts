@@ -26,6 +26,8 @@ import { PaymentProviderError } from '../payments/provider-http.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { KycService } from '../kyc/kyc.service.js';
 import { namesMatch } from './name-match.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
+import { organisationNamesMatch } from '../organisation-access/organisation-name.js';
 import {
   NameReviewService,
   type NameCheck,
@@ -91,9 +93,30 @@ export class BankAccountsService {
     private readonly kyc: KycService,
     private readonly nameReviews: NameReviewService,
     private readonly settings: SettingsService,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
 
-  private async present(userId: string, rows: BankAccount[]) {
+  private async present(
+    userId: string,
+    rows: BankAccount[],
+    organisationId?: string,
+  ) {
+    if (organisationId) {
+      const verifiedName = await this.organisationAccess.verifiedName({
+        ownerId: userId,
+        organisationId,
+      });
+      return rows.map((row) =>
+        toPublic(row, {
+          nameCheck: !verifiedName
+            ? 'UNVERIFIED'
+            : organisationNamesMatch(verifiedName, row.accountName)
+              ? 'MATCHES'
+              : 'MISMATCH',
+          nameReview: null,
+        }),
+      );
+    }
     const checks = await this.nameReviews.checks(userId, rows);
     return rows.map((r) => toPublic(r, checks.get(r.id)!));
   }
@@ -130,14 +153,29 @@ export class BankAccountsService {
     };
   }
 
-  async add(user: AuthUser, input: AccountLookup): Promise<PublicBankAccount> {
+  async add(
+    user: AuthUser,
+    input: AccountLookup,
+    organisationId?: string,
+  ): Promise<PublicBankAccount> {
     if (!user.emailVerified) {
       throw new ForbiddenException(
         'Verify your email before adding a payout account',
       );
     }
+    if (organisationId)
+      await this.organisationAccess.member(user.id, organisationId, 'money');
+    const verifiedOrgName = organisationId
+      ? await this.organisationAccess.requireVerified({
+          ownerId: user.id,
+          organisationId,
+        })
+      : null;
+    const scope = organisationId
+      ? { organisationId }
+      : { userId: user.id, organisationId: null };
     const active = await this.prisma.bankAccount.findMany({
-      where: { userId: user.id, removedAt: null },
+      where: { ...scope, removedAt: null },
       select: { bankCode: true, accountNumber: true },
     });
     if (
@@ -156,6 +194,14 @@ export class BankAccountsService {
     }
 
     const looked = await this.resolve(input);
+    if (
+      verifiedOrgName &&
+      !organisationNamesMatch(verifiedOrgName, looked.accountName)
+    ) {
+      throw new ConflictException(
+        'The resolved account name must match the organisation’s verified name',
+      );
+    }
     const provider = this.requireProvider();
     const recipient = await this.call(() =>
       provider.createRecipient({
@@ -164,7 +210,7 @@ export class BankAccountsService {
         country: 'NG',
         accountName: looked.accountName,
         currency: 'NGN',
-        idempotencyKey: `recipient:${user.id}:${input.bankCode}:${input.accountNumber}`,
+        idempotencyKey: `recipient:${organisationId ?? user.id}:${input.bankCode}:${input.accountNumber}`,
       }),
     );
     const profile = await this.prisma.user.findUniqueOrThrow({
@@ -172,10 +218,20 @@ export class BankAccountsService {
       select: { name: true, email: true },
     });
 
-    const account = await withAuditActor(this.prisma, user.id, async (tx) =>
-      tx.bankAccount.create({
+    const account = await withAuditActor(this.prisma, user.id, async (tx) => {
+      if (organisationId) {
+        await this.organisationAccess.lockOrganisation(tx, organisationId);
+        await this.organisationAccess.member(
+          user.id,
+          organisationId,
+          'money',
+          tx,
+        );
+      }
+      return tx.bankAccount.create({
         data: {
           userId: user.id,
+          ...(organisationId ? { organisationId } : {}),
           bankCode: looked.bankCode,
           bankName: looked.bankName,
           accountNumber: input.accountNumber,
@@ -184,15 +240,17 @@ export class BankAccountsService {
           recipientId: recipient.id,
           recipientUsable: recipient.usable,
           // Against the verified legal name once there is one.
-          nameMatchesProfile: namesMatch(
-            (await this.kyc.verifiedName(user.id)) ?? profile.name,
-            looked.accountName,
-          ),
+          nameMatchesProfile: verifiedOrgName
+            ? true
+            : namesMatch(
+                (await this.kyc.verifiedName(user.id)) ?? profile.name,
+                looked.accountName,
+              ),
           isDefault: active.length === 0,
           payoutsAvailableAt: new Date(Date.now() + PAYOUT_HOLD_MS),
         },
-      }),
-    );
+      });
+    });
 
     // Tell the owner, so a stolen login can't quietly redirect payouts.
     this.mail
@@ -209,34 +267,81 @@ export class BankAccountsService {
         this.logger.error(`Payout account email failed: ${String(error)}`),
       );
 
-    return (await this.present(user.id, [account]))[0]!;
+    return (await this.present(user.id, [account], organisationId))[0]!;
   }
 
-  async list(user: AuthUser): Promise<PublicBankAccount[]> {
+  async list(
+    user: AuthUser,
+    organisationId?: string,
+  ): Promise<PublicBankAccount[]> {
+    if (organisationId)
+      await this.organisationAccess.member(user.id, organisationId, 'money');
     const rows = await this.prisma.bankAccount.findMany({
-      where: { userId: user.id, removedAt: null },
+      where: {
+        ...(organisationId
+          ? { organisationId }
+          : { userId: user.id, organisationId: null }),
+        removedAt: null,
+      },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
-    return this.present(user.id, rows);
+    return this.present(user.id, rows, organisationId);
   }
 
-  async setDefault(user: AuthUser, id: string): Promise<PublicBankAccount[]> {
-    await this.owned(user, id);
+  async setDefault(
+    user: AuthUser,
+    id: string,
+    organisationId?: string,
+  ): Promise<PublicBankAccount[]> {
+    await this.owned(user, id, organisationId);
     await withAuditActor(this.prisma, user.id, async (tx) => {
+      if (organisationId) {
+        await this.organisationAccess.lockOrganisation(tx, organisationId);
+        await this.organisationAccess.member(
+          user.id,
+          organisationId,
+          'money',
+          tx,
+        );
+      }
+      const scope = organisationId
+        ? { organisationId }
+        : { userId: user.id, organisationId: null };
       await tx.bankAccount.updateMany({
-        where: { userId: user.id, isDefault: true, NOT: { id } },
+        where: { ...scope, isDefault: true, NOT: { id } },
         data: { isDefault: false },
       });
       await tx.bankAccount.update({ where: { id }, data: { isDefault: true } });
     });
-    return this.list(user);
+    return this.list(user, organisationId);
   }
 
   /** Kept for withdrawal history; the next oldest account becomes the default. */
-  async remove(user: AuthUser, id: string): Promise<PublicBankAccount[]> {
+  async remove(
+    user: AuthUser,
+    id: string,
+    organisationId?: string,
+  ): Promise<PublicBankAccount[]> {
+    if (organisationId)
+      await this.organisationAccess.member(user.id, organisationId, 'money');
     await withAuditActor(this.prisma, user.id, async (tx) => {
+      if (organisationId) {
+        await this.organisationAccess.lockOrganisation(tx, organisationId);
+        await this.organisationAccess.member(
+          user.id,
+          organisationId,
+          'money',
+          tx,
+        );
+      }
       const account = await tx.bankAccount.findFirst({
-        where: { id, userId: user.id, removedAt: null },
+        where: {
+          id,
+          ...(organisationId
+            ? { organisationId }
+            : { userId: user.id, organisationId: null }),
+          removedAt: null,
+        },
       });
       if (!account) throw new NotFoundException('Payout account not found');
       await tx.bankAccount.update({
@@ -246,7 +351,12 @@ export class BankAccountsService {
       await this.nameReviews.cancelForAccount(tx, id);
       if (account.isDefault) {
         const next = await tx.bankAccount.findFirst({
-          where: { userId: user.id, removedAt: null },
+          where: {
+            ...(organisationId
+              ? { organisationId }
+              : { userId: user.id, organisationId: null }),
+            removedAt: null,
+          },
           orderBy: { createdAt: 'asc' },
         });
         if (next)
@@ -256,12 +366,24 @@ export class BankAccountsService {
           });
       }
     });
-    return this.list(user);
+    return this.list(user, organisationId);
   }
 
-  private async owned(user: AuthUser, id: string): Promise<BankAccount> {
+  private async owned(
+    user: AuthUser,
+    id: string,
+    organisationId?: string,
+  ): Promise<BankAccount> {
+    if (organisationId)
+      await this.organisationAccess.member(user.id, organisationId, 'money');
     const account = await this.prisma.bankAccount.findFirst({
-      where: { id, userId: user.id, removedAt: null },
+      where: {
+        id,
+        ...(organisationId
+          ? { organisationId }
+          : { userId: user.id, organisationId: null }),
+        removedAt: null,
+      },
     });
     if (!account) throw new NotFoundException('Payout account not found');
     return account;

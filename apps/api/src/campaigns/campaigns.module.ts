@@ -7,6 +7,7 @@ import { CampaignImagesService } from './campaign-images.service.js';
 import { CampaignsController } from './campaigns.controller.js';
 import { CampaignsService } from './campaigns.service.js';
 import { ShortLinksController } from './short-links.controller.js';
+import { OrganisationCampaignsController } from './organisation-campaigns.controller.js';
 import { KycModule } from '../kyc/kyc.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { KycModule } from '../kyc/kyc.module.js';
     CampaignsController,
     CampaignImagesController,
     ShortLinksController,
+    OrganisationCampaignsController,
   ],
   providers: [
     CampaignsService,

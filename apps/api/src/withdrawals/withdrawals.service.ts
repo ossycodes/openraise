@@ -25,6 +25,8 @@ import {
 import { PaymentProviderError } from '../payments/provider-http.js';
 import { isUniqueViolation, PrismaService } from '../prisma/prisma.service.js';
 import { idempotencyKeySchema } from '../donations/donations.schemas.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
+import { organisationNamesMatch } from '../organisation-access/organisation-name.js';
 import { withdrawalHold } from './withdrawal.entries.js';
 import { WithdrawalSettlement } from './withdrawal-settlement.js';
 import type { WithdrawalInput } from './withdrawals.schemas.js';
@@ -38,6 +40,7 @@ export class WithdrawalsService {
     private readonly settlement: WithdrawalSettlement,
     private readonly kyc: KycService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider | null,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
   private public(w: Withdrawal) {
     return {
@@ -78,11 +81,7 @@ export class WithdrawalsService {
     campaignId: string,
     tx: Prisma.TransactionClient = this.prisma,
   ) {
-    const campaign = await tx.campaign.findFirst({
-      where: { id: campaignId, ownerId: user.id },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    return campaign;
+    return this.organisationAccess.campaign(user, campaignId, 'money', tx);
   }
   async quote(user: AuthUser, campaignId: string, amount: string) {
     const c = await this.owned(user, campaignId);
@@ -191,10 +190,13 @@ export class WithdrawalsService {
     if (existing) return replay(existing);
     if (!user.emailVerified)
       throw new ForbiddenException('Verify your email before withdrawing');
-    const verifiedName = await this.kyc.requireVerified(
-      user.id,
-      'Verify your identity before withdrawing',
-    );
+    const campaignScope = await this.owned(user, campaignId);
+    const verifiedName = campaignScope.organisationId
+      ? await this.organisationAccess.requireVerified(campaignScope)
+      : await this.kyc.requireVerified(
+          user.id,
+          'Verify your identity before withdrawing',
+        );
     const provider = this.provider;
     if (!provider)
       throw new ServiceUnavailableException('Payouts are not configured');
@@ -213,7 +215,7 @@ export class WithdrawalsService {
       try {
         reserved = await this.prisma.$transaction(async (tx) => {
           // Reservations and admin freezes serialize on the campaign. Never lock across provider I/O.
-          await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id" = ${campaignId} FOR UPDATE`;
+          await this.organisationAccess.lockCampaign(tx, campaignId);
           const c = await this.owned(user, campaignId, tx);
           const duplicate = await tx.withdrawal.findUnique({
             where: { idempotencyKeyHash: hash },
@@ -273,7 +275,9 @@ export class WithdrawalsService {
           const bank = await tx.bankAccount.findFirst({
             where: {
               id: input.bankAccountId,
-              userId: user.id,
+              ...(c.organisationId
+                ? { organisationId: c.organisationId }
+                : { userId: user.id, organisationId: null }),
               removedAt: null,
             },
           });
@@ -289,7 +293,11 @@ export class WithdrawalsService {
             );
           // Money only goes to an account in the verified person's name, or
           // one an administrator approved for that name.
-          if (!(await accountPayable(tx, bank, verifiedName)))
+          if (
+            c.organisationId
+              ? !organisationNamesMatch(verifiedName, bank.accountName)
+              : !(await accountPayable(tx, bank, verifiedName))
+          )
             throw new ConflictException({
               message:
                 "This payout account's name doesn't match your verified name. Ask for a review from your payout accounts.",

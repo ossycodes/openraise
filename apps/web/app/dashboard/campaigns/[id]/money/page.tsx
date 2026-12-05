@@ -27,9 +27,17 @@ const dateTime = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** Bank accounts, or none when the deployment has payouts switched off. */
-async function payoutAccounts(returnTo: string): Promise<BankAccount[]> {
+async function payoutAccounts(
+  returnTo: string,
+  organisationId?: string | null,
+): Promise<BankAccount[]> {
   try {
-    return await apiAs<BankAccount[]>('/bank-accounts', { returnTo });
+    return await apiAs<BankAccount[]>(
+      organisationId
+        ? `/organisations/${encodeURIComponent(organisationId)}/bank-accounts`
+        : '/bank-accounts',
+      { returnTo },
+    );
   } catch (error) {
     if (error instanceof ApiError) return [];
     throw error;
@@ -64,7 +72,7 @@ export default async function CampaignMoneyPage({
       `${base}/donations/received?page=${page}`,
       { returnTo },
     ),
-    payoutAccounts(returnTo),
+    payoutAccounts(returnTo, campaign.organisationId),
     identity(returnTo),
   ]);
   const money = (minor: string) => formatMoney(BigInt(minor), summary.currency);
@@ -254,7 +262,7 @@ export default async function CampaignMoneyPage({
               </div>
             ) : !canWithdraw ? (
               <p className="field-hint">Nothing to withdraw yet.</p>
-            ) : kyc.status !== 'VERIFIED' ? (
+            ) : !campaign.organisationId && kyc.status !== 'VERIFIED' ? (
               <IdentityCallout status={kyc.status} purpose="withdraw" />
             ) : (
               <WithdrawForm
@@ -262,6 +270,7 @@ export default async function CampaignMoneyPage({
                 currency={summary.currency}
                 available={summary.available}
                 accounts={accounts}
+                organisationId={campaign.organisationId}
               />
             )}
             <p className="field-hint withdraw-fee-note">

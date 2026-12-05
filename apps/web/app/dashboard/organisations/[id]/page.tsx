@@ -1,6 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, BadgeCheck, Mail } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BadgeCheck,
+  Landmark,
+  Mail,
+  ShieldCheck,
+} from 'lucide-react';
 import { ApiError, apiAs } from '../../../_lib/api';
 import {
   changeMemberRole,
@@ -10,6 +17,9 @@ import {
   saveOrganisation,
 } from '../../organisation-actions';
 import { OrgVerificationForm } from '../../_components/org-verification-form';
+import { AddAccountForm } from '../../_components/add-account-form';
+import { manageBankAccount } from '../../money-actions';
+import type { Bank, BankAccount } from '../../_lib/types';
 import {
   REGISTRATION_LABEL,
   ROLE_HINT,
@@ -65,6 +75,22 @@ export default async function OrganisationPage({
     throw e;
   }
   const { organisation: org, myRole, members, invites } = d;
+  let accounts: BankAccount[] = [];
+  let banks: Bank[] = [];
+  const canManageMoney = ['OWNER', 'ADMIN', 'FINANCE'].includes(myRole);
+  if (canManageMoney) {
+    try {
+      [accounts, banks] = await Promise.all([
+        apiAs<BankAccount[]>(
+          `/organisations/${encodeURIComponent(org.id)}/bank-accounts`,
+          { returnTo },
+        ),
+        apiAs<Bank[]>('/banks', { returnTo }),
+      ]);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+    }
+  }
   const manager = myRole === 'OWNER' || myRole === 'ADMIN';
   /** Roles this person may give: admins can't create owners. */
   const assignable: OrganisationRole[] =
@@ -101,8 +127,8 @@ export default async function OrganisationPage({
       )}
       {notice === 'invite-not-emailed' && (
         <p className="dashboard-notice error" role="alert">
-          The invitation to {email} was created, but the email didn’t send.
-          Send it again in a moment.
+          The invitation to {email} was created, but the email didn’t send. Send
+          it again in a moment.
         </p>
       )}
       {notice && NOTICES[notice] && (
@@ -113,6 +139,106 @@ export default async function OrganisationPage({
 
       <div className="dashboard-columns">
         <div className="dashboard-main">
+          {['OWNER', 'ADMIN', 'EDITOR'].includes(myRole) && (
+            <section className="dashboard-panel">
+              <h2>Campaigns</h2>
+              <p>
+                Create campaigns that belong to this organisation. Editors can
+                manage the campaign details and updates.
+              </p>
+              <Link
+                className="primary-button"
+                href={`/dashboard/campaigns/new?organisationId=${encodeURIComponent(org.id)}`}
+              >
+                Create an organisation campaign
+              </Link>
+            </section>
+          )}
+          {canManageMoney && (
+            <section
+              className="dashboard-panel"
+              aria-labelledby="org-payout-title"
+            >
+              <h2 id="org-payout-title">Organisation payout accounts</h2>
+              <p className="field-hint">
+                Accounts must be in the organisation’s verified registered name.
+                New accounts have a 24-hour hold.
+              </p>
+              {accounts.length === 0 ? (
+                <p className="field-hint">
+                  No organisation payout accounts yet.
+                </p>
+              ) : (
+                <ul className="account-list">
+                  {accounts.map((account) => (
+                    <li key={account.id}>
+                      <Landmark
+                        size={22}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <div className="account-details">
+                        <strong>{account.accountName}</strong>
+                        <span>
+                          {account.bankName} {account.maskedAccountNumber}
+                        </span>
+                        {account.isDefault && (
+                          <span className="status-pill status-active">
+                            Default
+                          </span>
+                        )}
+                        {account.nameCheck === 'UNVERIFIED' && (
+                          <small>Verify the organisation before payouts.</small>
+                        )}
+                        {!account.recipientUsable && (
+                          <small className="field-error">
+                            This account cannot receive payouts. Remove it and
+                            add it again.
+                          </small>
+                        )}
+                      </div>
+                      <form
+                        action={manageBankAccount}
+                        className="account-actions"
+                      >
+                        <input type="hidden" name="id" value={account.id} />
+                        <input
+                          type="hidden"
+                          name="organisationId"
+                          value={org.id}
+                        />
+                        {!account.isDefault && (
+                          <button
+                            type="submit"
+                            name="op"
+                            value="default"
+                            className="text-button"
+                          >
+                            Make default
+                          </button>
+                        )}
+                        <button
+                          type="submit"
+                          name="op"
+                          value="remove"
+                          className="text-button"
+                        >
+                          Remove
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {accounts.length < 5 && banks.length > 0 && (
+                <AddAccountForm banks={banks} organisationId={org.id} />
+              )}
+              <p className="field-hint privacy-line">
+                <ShieldCheck size={13} aria-hidden="true" /> The account name is
+                checked with the bank before it is saved.
+              </p>
+            </section>
+          )}
           <section className="dashboard-panel" aria-labelledby="team-title">
             <h2 id="team-title">Team</h2>
             <ul className="org-members">
@@ -212,8 +338,8 @@ export default async function OrganisationPage({
                 )}
                 <p className="field-hint">
                   Verified organisations show a badge on their profile. Send the
-                  registration certificate from the Corporate Affairs
-                  Commission (CAC).
+                  registration certificate from the Corporate Affairs Commission
+                  (CAC).
                 </p>
                 {manager ? (
                   <OrgVerificationForm
@@ -230,9 +356,15 @@ export default async function OrganisationPage({
           </section>
 
           {manager && (
-            <section className="dashboard-panel" aria-labelledby="profile-title">
+            <section
+              className="dashboard-panel"
+              aria-labelledby="profile-title"
+            >
               <h2 id="profile-title">Public profile</h2>
-              <form action={saveOrganisation} className="campaign-form org-form">
+              <form
+                action={saveOrganisation}
+                className="campaign-form org-form"
+              >
                 <input type="hidden" name="id" value={org.id} />
                 <div className="form-field">
                   <label htmlFor="org-name">Name</label>

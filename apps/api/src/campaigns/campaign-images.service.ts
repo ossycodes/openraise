@@ -8,6 +8,7 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { randomToken } from '../common/tokens.js';
 import { isUniqueViolation, PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
 import { EDITABLE_STATUSES } from './campaign-status.js';
 import {
   IMAGE_EXTENSIONS,
@@ -42,6 +43,7 @@ export class CampaignImagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
 
   async list(campaignId: string): Promise<PublicImage[]> {
@@ -69,7 +71,11 @@ export class CampaignImagesService {
     const key = `campaigns/${campaign.id}/${randomToken(16)}.${IMAGE_EXTENSIONS[contentType]}`;
     return {
       key,
-      uploadUrl: await this.storage.presignUpload(key, contentType, UPLOAD_URL_TTL_SECONDS),
+      uploadUrl: await this.storage.presignUpload(
+        key,
+        contentType,
+        UPLOAD_URL_TTL_SECONDS,
+      ),
       method: 'PUT',
       headers: { 'Content-Type': contentType },
       expiresIn: UPLOAD_URL_TTL_SECONDS,
@@ -82,15 +88,22 @@ export class CampaignImagesService {
    * and real type from its first bytes) and deletes it if it isn't an
    * acceptable image.
    */
-  async attach(user: AuthUser, campaignId: string, key: string): Promise<PublicImage[]> {
+  async attach(
+    user: AuthUser,
+    campaignId: string,
+    key: string,
+  ): Promise<PublicImage[]> {
     const campaign = await this.editable(user, campaignId);
     if (!key.startsWith(`campaigns/${campaign.id}/`)) {
-      throw new BadRequestException('That upload does not belong to this campaign');
+      throw new BadRequestException(
+        'That upload does not belong to this campaign',
+      );
     }
     this.assertRoom(campaign.imageCount);
 
     const stored = await this.storage.head(key);
-    if (!stored) throw new BadRequestException('Upload the file before attaching it');
+    if (!stored)
+      throw new BadRequestException('Upload the file before attaching it');
     if (stored.size > MAX_IMAGE_BYTES) {
       await this.storage.deleteQuietly(key);
       throw new BadRequestException('Images must be 5 MB or smaller');
@@ -112,14 +125,19 @@ export class CampaignImagesService {
         },
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException('That image is already attached');
+      if (isUniqueViolation(error))
+        throw new ConflictException('That image is already attached');
       throw error;
     }
     return this.list(campaign.id);
   }
 
   /** Set the order; the first image becomes the cover. */
-  async reorder(user: AuthUser, campaignId: string, imageIds: string[]): Promise<PublicImage[]> {
+  async reorder(
+    user: AuthUser,
+    campaignId: string,
+    imageIds: string[],
+  ): Promise<PublicImage[]> {
     const campaign = await this.editable(user, campaignId);
     const existing = await this.prisma.campaignImage.findMany({
       where: { campaignId: campaign.id },
@@ -130,7 +148,9 @@ export class CampaignImagesService {
       new Set(imageIds).size === imageIds.length &&
       existing.every((e) => imageIds.includes(e.id));
     if (!same) {
-      throw new BadRequestException('List every image of this campaign exactly once');
+      throw new BadRequestException(
+        'List every image of this campaign exactly once',
+      );
     }
     await this.prisma.$transaction(
       imageIds.map((id, position) =>
@@ -140,7 +160,11 @@ export class CampaignImagesService {
     return this.list(campaign.id);
   }
 
-  async remove(user: AuthUser, campaignId: string, imageId: string): Promise<PublicImage[]> {
+  async remove(
+    user: AuthUser,
+    campaignId: string,
+    imageId: string,
+  ): Promise<PublicImage[]> {
     const campaign = await this.editable(user, campaignId);
     const image = await this.prisma.campaignImage.findFirst({
       where: { id: imageId, campaignId: campaign.id },
@@ -155,7 +179,10 @@ export class CampaignImagesService {
     await this.prisma.$transaction([
       this.prisma.campaignImage.delete({ where: { id: image.id } }),
       ...rest.map((r, position) =>
-        this.prisma.campaignImage.update({ where: { id: r.id }, data: { position } }),
+        this.prisma.campaignImage.update({
+          where: { id: r.id },
+          data: { position },
+        }),
       ),
     ]);
     await this.storage.deleteQuietly(image.key);
@@ -174,11 +201,18 @@ export class CampaignImagesService {
   private async editable(user: AuthUser, campaignId: string) {
     const campaign = await this.prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { id: true, ownerId: true, status: true, _count: { select: { images: true } } },
+      select: {
+        id: true,
+        ownerId: true,
+        organisationId: true,
+        status: true,
+        _count: { select: { images: true } },
+      },
     });
-    if (!campaign || campaign.ownerId !== user.id) {
+    if (!campaign) {
       throw new NotFoundException('Campaign not found');
     }
+    await this.organisationAccess.assert(user, campaign, 'edit');
     if (!EDITABLE_STATUSES.includes(campaign.status)) {
       throw new ConflictException(
         campaign.status === 'PENDING_REVIEW'

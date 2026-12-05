@@ -16,6 +16,7 @@ import {
   type ImageType,
 } from '../campaigns/image-type.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
 import { idempotencyKeySchema } from '../donations/donations.schemas.js';
 import type { UpdateInput } from './update.schemas.js';
 const PUBLIC = ['ACTIVE', 'PAUSED', 'ENDED'] as const;
@@ -28,6 +29,7 @@ export class CampaignUpdatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
   private present(row: Row) {
     return {
@@ -44,11 +46,7 @@ export class CampaignUpdatesService {
     };
   }
   private async owned(user: AuthUser, id: string) {
-    const c = await this.prisma.campaign.findFirst({
-      where: { id, ownerId: user.id },
-    });
-    if (!c) throw new NotFoundException('Campaign not found');
-    return c;
+    return this.organisationAccess.campaign(user, id, 'edit');
   }
   private assertPublic(status: string) {
     if (!(PUBLIC as readonly string[]).includes(status))
@@ -179,11 +177,15 @@ export class CampaignUpdatesService {
         });
       }
       const row = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id"=${id} FOR SHARE`;
-        const current = await tx.campaign.findFirst({
-          where: { id, ownerId: user.id },
-        });
+        const current = await tx.campaign.findUnique({ where: { id } });
         if (!current) throw new NotFoundException('Campaign not found');
+        if (current.organisationId)
+          await this.organisationAccess.lockOrganisation(
+            tx,
+            current.organisationId,
+          );
+        await tx.$queryRaw`SELECT "id" FROM "Campaign" WHERE "id"=${id} FOR SHARE`;
+        await this.organisationAccess.assert(user, current, 'edit', tx);
         this.assertPublic(current.status);
         return tx.campaignUpdate.create({
           data: {
@@ -213,12 +215,14 @@ export class CampaignUpdatesService {
   async hide(user: AuthUser, updateId: string, admin = false) {
     return this.prisma.$transaction(async (tx) => {
       const update = await tx.campaignUpdate.findFirst({
-        where: {
-          id: updateId,
-          ...(admin ? {} : { campaign: { ownerId: user.id } }),
+        where: { id: updateId },
+        include: {
+          campaign: { select: { ownerId: true, organisationId: true } },
         },
       });
       if (!update) throw new NotFoundException('Update not found');
+      if (!admin)
+        await this.organisationAccess.assert(user, update.campaign, 'edit', tx);
       await tx.campaignUpdate.update({
         where: { id: update.id },
         data: {

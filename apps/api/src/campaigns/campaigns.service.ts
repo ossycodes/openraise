@@ -9,6 +9,7 @@ import {
 import type { AuthUser } from '../auth/auth.types.js';
 import { FeesService } from '../fees/fees.service.js';
 import { KycService } from '../kyc/kyc.service.js';
+import { OrganisationAccess } from '../organisation-access/organisation-access.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isUniqueViolation, PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -32,6 +33,7 @@ import { campaignSlug, randomSuffix } from './slug.js';
 const include = {
   category: { select: { slug: true, name: true } },
   owner: { select: { id: true, name: true } },
+  organisation: { select: { id: true, slug: true, name: true } },
   images: {
     orderBy: { position: 'asc' },
     select: {
@@ -56,7 +58,7 @@ export interface PublicCampaign {
   story: string;
   videoUrl: string | null;
   category: { slug: string; name: string };
-  owner: { name: string };
+  owner: { name: string; organisationSlug?: string };
   /** Minor units as strings */
   goalAmount: string;
   currency: string;
@@ -81,6 +83,7 @@ export interface PublicCampaign {
   moderationPaused?: boolean;
   moderationPauseReason?: string | null;
   featured: boolean;
+  organisationId?: string | null;
   payoutsFrozen?: boolean;
   submittedAt: Date | null;
   publishedAt: Date | null;
@@ -118,7 +121,9 @@ function toPublic(
     story: c.story,
     videoUrl: c.videoUrl,
     category: c.category,
-    owner: { name: c.owner.name },
+    owner: c.organisation
+      ? { name: c.organisation.name, organisationSlug: c.organisation.slug }
+      : { name: c.owner.name },
     goalAmount: c.goalAmount.toString(),
     currency: c.currency,
     raisedAmount: totals?.raisedAmount ?? '0',
@@ -138,6 +143,7 @@ function toPublic(
         }
       : {}),
     featured: c.featured,
+    ...(privileged ? { organisationId: c.organisationId } : {}),
     submittedAt: c.submittedAt,
     publishedAt: c.publishedAt,
     endedAt: c.endedAt,
@@ -155,15 +161,18 @@ export class CampaignsService {
     private readonly fees: FeesService,
     private readonly storage: StorageService,
     private readonly kyc: KycService,
+    private readonly organisationAccess: OrganisationAccess,
   ) {}
 
   async create(
     user: AuthUser,
     input: CreateCampaignInput,
+    organisationId?: string,
   ): Promise<PublicCampaign> {
     const categoryId = await this.categoryId(input.categorySlug);
     const data = {
       ownerId: user.id,
+      ...(organisationId ? { organisationId } : {}),
       categoryId,
       title: input.title,
       summary: input.summary ?? '',
@@ -180,13 +189,24 @@ export class CampaignsService {
     for (let attempt = 0; ; attempt++) {
       try {
         const suffix = randomSuffix();
-        const row = await this.prisma.campaign.create({
-          data: {
-            ...data,
-            slug: campaignSlug(input.title, suffix),
-            shortCode: suffix,
-          },
-          include,
+        const row = await this.prisma.$transaction(async (tx) => {
+          if (organisationId) {
+            await this.organisationAccess.lockOrganisation(tx, organisationId);
+            await this.organisationAccess.member(
+              user.id,
+              organisationId,
+              'edit',
+              tx,
+            );
+          }
+          return tx.campaign.create({
+            data: {
+              ...data,
+              slug: campaignSlug(input.title, suffix),
+              shortCode: suffix,
+            },
+            include,
+          });
         });
         return this.presentOne(row, true);
       } catch (error) {
@@ -368,11 +388,28 @@ export class CampaignsService {
 
   async listMine(user: AuthUser): Promise<PublicCampaign[]> {
     const rows = await this.prisma.campaign.findMany({
-      where: { ownerId: user.id },
+      where: this.organisationAccess.where(user.id),
       include,
       orderBy: { createdAt: 'desc' },
     });
     return this.present(rows, true);
+  }
+
+  async listOrganisationPublic(slug: string): Promise<PublicCampaign[]> {
+    const exists = await this.prisma.organisation.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!exists) throw new NotFoundException('Organisation not found');
+    const rows = await this.prisma.campaign.findMany({
+      where: {
+        organisationId: exists.id,
+        status: { in: [...PUBLIC_STATUSES] },
+      },
+      include,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+    });
+    return this.present(rows, false);
   }
 
   /**
@@ -387,7 +424,11 @@ export class CampaignsService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     const privileged =
-      !!viewer && (viewer.id === row.ownerId || viewer.role === 'ADMIN');
+      !!viewer &&
+      (viewer.role === 'ADMIN' ||
+        (row.organisationId
+          ? (await this.organisationAccess.permissions(viewer, row)).canEdit
+          : viewer.id === row.ownerId));
     if (!PUBLIC_STATUSES.includes(row.status) && !privileged) {
       throw new NotFoundException(NOT_FOUND);
     }
@@ -438,10 +479,14 @@ export class CampaignsService {
     const row = await this.owned(user, id);
     if (action === 'submit') {
       this.assertReadyToSubmit(user, row);
-      await this.kyc.requireVerified(
-        user.id,
-        'Verify your identity before submitting a campaign',
-      );
+      if (row.organisationId) {
+        await this.organisationAccess.requireVerified(row);
+      } else {
+        await this.kyc.requireVerified(
+          user.id,
+          'Verify your identity before submitting a campaign',
+        );
+      }
     }
     if (action === 'resume' && row.moderationPaused)
       throw new ConflictException(
@@ -530,12 +575,14 @@ export class CampaignsService {
           reviewer: { select: { name: true } },
         },
       }),
-      this.kyc.verifiedName(row.ownerId),
+      row.organisationId
+        ? this.organisationAccess.verifiedName(row)
+        : this.kyc.verifiedName(row.ownerId),
     ]);
     return {
       campaign: await this.presentOne(row, true),
       organiser: {
-        name: organiser.name,
+        name: row.organisation?.name ?? organiser.name,
         emailVerified: !!organiser.emailVerifiedAt,
         identityVerified: verifiedName !== null,
         verifiedName,
@@ -586,14 +633,17 @@ export class CampaignsService {
         );
       // Checked again here: verification is the condition for going live,
       // not only for submitting.
-      if (
-        decision === 'APPROVE' &&
-        !(await this.kyc.verifiedName(current.ownerId, tx))
-      )
+      const verifiedName = current.organisationId
+        ? await this.organisationAccess.verifiedName(current, tx)
+        : await this.kyc.verifiedName(current.ownerId, tx);
+      if (decision === 'APPROVE' && !verifiedName)
         throw new ConflictException({
-          message:
-            "The organiser's identity isn't verified. Approve once it is, or return the campaign.",
-          code: 'IDENTITY_UNVERIFIED',
+          message: current.organisationId
+            ? 'The organisation is not verified. Approve once it is, or return the campaign.'
+            : "The organiser's identity isn't verified. Approve once it is, or return the campaign.",
+          code: current.organisationId
+            ? 'ORGANISATION_UNVERIFIED'
+            : 'IDENTITY_UNVERIFIED',
         });
       const updated = await tx.campaign.updateMany({
         where: { id, status: 'PENDING_REVIEW', updatedAt: current.updatedAt },
@@ -748,7 +798,8 @@ export class CampaignsService {
       where: { id },
       include,
     });
-    if (!row || row.ownerId !== user.id) throw new NotFoundException(NOT_FOUND);
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    await this.organisationAccess.assert(user, row, 'edit');
     return row;
   }
 

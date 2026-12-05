@@ -40,9 +40,17 @@ organisation rather than one person.
   [[Decisions#Organisation verification reuses the identity check, with outsiders deciding]]
   and [[API#Organisation verification]].
 
-## Still to do
+## Part 2b: organisation campaigns
 
-- Part 2b: campaigns owned by an organisation, run by its editors, listed on
-  its profile.
-- Part 2c: finance members withdraw to an account in the organisation's
-  verified name.
+Organisation editors can create and manage campaigns owned by the organisation.
+They appear on the public profile; campaign editing and updates check the
+editor role. A campaign can be published only after the organisation has been
+verified, and an administrator checks that status again when approving it.
+
+## Part 2c: organisation payouts
+
+Owners, admins and finance members can add shared payout accounts. The resolved
+bank name must match the organisation's verified registered name. Withdrawals
+from organisation campaigns use those accounts and require the finance role;
+the normal 24-hour account hold, campaign freeze, provider and ledger checks
+still apply. Account numbers remain masked in dashboard responses.
