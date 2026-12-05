@@ -651,6 +651,22 @@ only the token's SHA-256 is stored. Accepting never lowers an existing member's
 role. Team changes take a row lock on the organisation, so concurrent changes
 can't remove the last owner.
 
+### Volunteer opportunities
+
+Owners, admins and editors can manage opportunities; finance members cannot
+see volunteer contact details. Public listings contain no applicant data.
+Sign-ups require explicit contact-sharing consent and are limited by available
+slots under a row lock. Duplicate email sign-ups are accepted without creating
+a second record. Public submissions use the report rate limit.
+
+| Method | Path | Auth | Input | Returns |
+|---|---|---|---|---|
+| GET | `/organisations/:slug/volunteer-opportunities` | — | — | Open future opportunities with role, date, location, slots and remaining places |
+| POST | `/organisations/:id/volunteer-opportunities` | Editor | `{ role, description?, date, location, slots }` | 201 `{ id }` |
+| GET | `/organisations/:id/volunteer-opportunities/manage` | Editor | — | Opportunities and private sign-up contact details |
+| PATCH | `/volunteer-opportunities/:id` | Editor | `{ status: OPEN\|CLOSED }` | `{ updated: true }` |
+| POST | `/volunteer-opportunities/:id/signups` | — | `{ name, email, phone?, message?, consent: true }` | 201 `{ received: true }` |
+
 ### Organisation verification
 
 | Method | Path | Auth | Input | Returns |

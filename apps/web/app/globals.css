@@ -3301,9 +3301,14 @@ h3 {
   background: var(--line);
   color: var(--text);
 }
-.status-active {
+.status-active,
+.status-open {
   background: var(--soft);
   color: var(--accent);
+}
+.status-closed {
+  background: var(--line);
+  color: var(--muted);
 }
 .status-pending_review,
 .status-paused {
@@ -4225,6 +4230,59 @@ h3 {
 }
 .update-opt-in {
   padding-block: 10px;
+}
+.volunteer-opportunity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.volunteer-signup-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.volunteer-signup-form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.volunteer-signup-form input:not([type='checkbox']),
+.volunteer-signup-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.volunteer-signup-form textarea {
+  resize: vertical;
+}
+.volunteer-signup-form .checkbox-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.volunteer-signup-form .checkbox-field input {
+  margin-top: 3px;
+}
+.volunteer-signup-row {
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.volunteer-signup-row p {
+  margin-block: 8px;
+}
+@media (max-width: 720px) {
+  .volunteer-opportunity-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .unsubscribe-page {
   max-width: 620px;

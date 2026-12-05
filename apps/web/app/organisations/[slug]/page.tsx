@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { BadgeCheck, Building2, ExternalLink, MapPin } from 'lucide-react';
 import { SiteFooter, SiteHeader } from '../../_components/site-header';
 import { CampaignTile } from '../../_components/campaign-tile';
+import { VolunteerSignup } from '../../_components/volunteer-signup';
 import { previewEnabled, webOrigin } from '../../_lib/campaign-server';
 import type { Campaign } from '../../_lib/campaign';
 import { jsonLd, readPublic } from '../../_lib/public-content';
@@ -17,6 +18,16 @@ interface Profile {
   verified: boolean;
   /** The registered name an administrator confirmed */
   verifiedName: string | null;
+}
+
+interface VolunteerOpportunity {
+  id: string;
+  role: string;
+  description: string;
+  date: string;
+  location: string;
+  slots: number;
+  spotsRemaining: number;
 }
 
 const load = (slug: string) =>
@@ -53,9 +64,14 @@ export default async function OrganisationProfile({
 }) {
   const org = await load((await params).slug);
   if (!org) notFound();
-  const campaigns = await readPublic<Campaign[]>(
-    `/organisations/${encodeURIComponent(org.slug)}/campaigns`,
-  );
+  const [campaigns, opportunities] = await Promise.all([
+    readPublic<Campaign[]>(
+      `/organisations/${encodeURIComponent(org.slug)}/campaigns`,
+    ),
+    readPublic<VolunteerOpportunity[]>(
+      `/organisations/${encodeURIComponent(org.slug)}/volunteer-opportunities`,
+    ),
+  ]);
   return (
     <>
       <SiteHeader preview={previewEnabled()} />
@@ -133,6 +149,35 @@ export default async function OrganisationProfile({
             </p>
           )}
         </section>
+        {opportunities?.length ? (
+          <section
+            className="discovery-section"
+            aria-labelledby="org-volunteers-title"
+          >
+            <div className="section-heading">
+              <div>
+                <div className="section-eyebrow">Get involved</div>
+                <h2 id="org-volunteers-title">Volunteer opportunities</h2>
+              </div>
+            </div>
+            <div className="volunteer-opportunity-grid">
+              {opportunities.map((opportunity) => (
+                <article className="dashboard-panel" key={opportunity.id}>
+                  <h3>{opportunity.role}</h3>
+                  <p>
+                    {opportunity.date} · {opportunity.location}
+                  </p>
+                  <p>
+                    {opportunity.spotsRemaining} of {opportunity.slots} places
+                    remaining
+                  </p>
+                  {opportunity.description && <p>{opportunity.description}</p>}
+                  <VolunteerSignup opportunityId={opportunity.id} />
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </main>
       <SiteFooter />
     </>

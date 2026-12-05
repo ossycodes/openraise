@@ -114,6 +114,14 @@ export default async function OrganisationPage({
         <Link className="secondary-button" href={`/organisations/${org.slug}`}>
           Public profile <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
+        {['OWNER', 'ADMIN', 'EDITOR'].includes(myRole) && (
+          <Link
+            className="secondary-button"
+            href={`/dashboard/organisations/${org.id}/volunteers`}
+          >
+            Volunteer opportunities
+          </Link>
+        )}
       </div>
       {error && (
         <p className="dashboard-notice error" role="alert">
