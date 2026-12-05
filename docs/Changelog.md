@@ -6,6 +6,10 @@ tags:
 
 # Changelog
 
+| # | Feature | Shipped |
+|---|---|---|
+| 8 | API observability: structured JSON logs, correlated request IDs, aggregate HTTP metrics, and PostgreSQL/Redis readiness | 2026-12-05 |
+
 Merged to `main` on [GitHub](https://github.com/ossycodes/openraise). Newest first.
 
 | PR | Change |
