@@ -14,6 +14,7 @@ import {
   AI_PROVIDER,
   type AiProvider,
 } from './ai-provider.js';
+import type { StoryInput } from './ai-provider.js';
 import type { Env } from '../config/env.js';
 import { ConfigService } from '@nestjs/config';
 
@@ -72,5 +73,22 @@ export class AiService {
       instagram: appendLink(drafts.instagram, 2200),
       facebook: appendLink(drafts.facebook, 1000),
     };
+  }
+
+  async storyDraft(input: StoryInput) {
+    if (!this.provider)
+      throw new ServiceUnavailableException('AI drafts are not configured');
+    try {
+      return await this.provider.storyDraft(input);
+    } catch (error) {
+      if (error instanceof AiProviderError) {
+        if (error.code === 'http-error' && error.status && error.status < 500)
+          throw new BadGatewayException('The AI provider rejected the request');
+        throw new ServiceUnavailableException(
+          'The AI provider is temporarily unavailable',
+        );
+      }
+      throw error;
+    }
   }
 }

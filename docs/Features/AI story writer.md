@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 type: feature
 area: growth
 milestone: 6
@@ -11,8 +11,11 @@ tags:
 
 # AI story writer
 
-Creator answers a few questions (who, what happened, how much, what the money
-is for) and the `AiProvider` drafts a title, short description and story,
-streamed into the editor for the creator to review. The creator always
-publishes; AI never publishes on its own. Optional: disabled when no AI key is
-set.
+The creator answers who the fundraiser is for, what happened or is needed, the
+goal and what the funds will pay for. The configured `AiProvider` returns a
+title, short summary and story for the campaign editor. The creator reviews and
+edits the fields before saving; the AI never saves or publishes the campaign.
+
+The answers are sent to the configured provider only when the creator requests
+a draft. AI is disabled by default; see [[AI social posts]] for provider
+configuration and rate limits. The API endpoint is `POST /ai/story`.
