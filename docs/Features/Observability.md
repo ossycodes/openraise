@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: shipped
 type: feature
 area: ops
 milestone: 8
