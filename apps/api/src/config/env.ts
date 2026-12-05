@@ -123,6 +123,26 @@ export const envSchema = z
       .max(10000)
       .default(10),
     RATE_LIMIT_AI_MAX: z.coerce.number().int().min(1).max(10000).default(10),
+    AI_PROVIDER: z
+      .enum(['disabled', 'openai-compatible', 'anthropic'])
+      .default('disabled'),
+    AI_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v || undefined),
+    AI_MODEL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v || undefined),
+    AI_BASE_URL: z
+      .url()
+      .default('https://api.openai.com/v1')
+      .refine((v) => {
+        const url = new URL(v);
+        return url.protocol === 'https:' && !url.search && !url.hash;
+      }, 'Use an HTTPS API base URL without query or fragment'),
     PAYMENT_QUEUE_PREFIX: z
       .string()
       .regex(/^[a-zA-Z0-9_-]+$/)
@@ -235,6 +255,16 @@ export const envSchema = z
           path: [key],
           message: 'Required for selected KYC provider',
         });
+    }
+    if (env.AI_PROVIDER !== 'disabled') {
+      for (const key of ['AI_API_KEY', 'AI_MODEL'] as const) {
+        if (!env[key]?.trim())
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Required for selected AI provider',
+          });
+      }
     }
     if (
       env.PAYMENT_PROVIDER === 'bachs' &&

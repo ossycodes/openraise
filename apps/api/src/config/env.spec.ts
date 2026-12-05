@@ -40,6 +40,8 @@ describe('validateEnv', () => {
       RATE_LIMIT_REPORT_MAX: 5,
       RATE_LIMIT_UPLOAD_MAX: 10,
       RATE_LIMIT_AI_MAX: 10,
+      AI_PROVIDER: 'disabled',
+      AI_BASE_URL: 'https://api.openai.com/v1',
       PAYMENT_PROVIDER: 'disabled',
       BACHS_BASE_URL: 'https://sandbox-api.bachs.io',
       KYC_PROVIDER: 'manual',

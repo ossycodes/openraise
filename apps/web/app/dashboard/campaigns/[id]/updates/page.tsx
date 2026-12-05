@@ -6,6 +6,7 @@ import type { UpdatePage } from '../../../../_lib/campaign';
 import { myCampaigns } from '../../../_lib/data';
 import { CampaignTabs } from '../../../_components/dashboard-nav';
 import { UpdateForm } from '../../../_components/update-form';
+import { SocialPostGenerator } from '../../../_components/social-post-generator';
 export const metadata = { title: 'Campaign updates' };
 export default async function UpdatesPage({
   params,
@@ -88,6 +89,9 @@ export default async function UpdatesPage({
                 <h3>{update.title}</h3>
                 <p className="update-body">{update.body}</p>
                 <small>{update.images.length} photos</small>
+                {!update.hiddenAt && (
+                  <SocialPostGenerator campaignId={id} updateId={update.id} />
+                )}
               </div>
               {!update.hiddenAt && (
                 <form action={remove}>
