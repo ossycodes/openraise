@@ -10,6 +10,7 @@ Merged to `main` on [GitHub](https://github.com/ossycodes/openraise). Newest fir
 
 | PR | Change |
 |---|---|
+| #69 | AI story writer: creators answer guided questions and receive editable title, summary and story drafts from the configured AI provider; provider opt-in, rate limited, and never saves or publishes for them ([[AI story writer]]) |
 | #66 | Organisations, parts 2b and 2c: organisation-owned campaigns with editor access and public profile listings; shared payout accounts restricted to the verified registered name, with finance-role withdrawals ([[Organisations]]) |
 | #64 | Admin operations: searchable users, audited role/session management and campaign controls, category editors, shared editable branding/fees, provider-backed reconciliation and one linked retry for confirmed returned payouts; desktop/mobile browser verification and all CI checks passed ([[Admin console]], [[Admin operations]]) |
 | #62 | Vendor identity verification: QoreID and Dojah NIN/BVN checks with selfie match, Smile ID v3 Enhanced KYC with authenticated callbacks, explicit consent, pending reservations before paid calls and audited decisions; 196 unit and 241 end-to-end tests passed, plus CI. Credentialed sandbox validation remains before enabling vendors ([[Identity verification]], [[KYC vendors]]) |
