@@ -30,6 +30,7 @@ import { KycModule } from './kyc/kyc.module.js';
 import { OrganisationsModule } from './organisations/organisations.module.js';
 import { OrganisationAccessModule } from './organisation-access/organisation-access.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { VolunteersModule } from './volunteers/volunteers.module.js';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { AiModule } from './ai/ai.module.js';
     OrganisationsModule,
     OrganisationAccessModule,
     AiModule,
+    VolunteersModule,
   ],
   controllers: [HealthController, SiteController],
 })

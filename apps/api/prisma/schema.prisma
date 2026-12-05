@@ -127,7 +127,45 @@ model Organisation {
   invites       OrganisationInvite[]
   verifications OrganisationVerification[]
   campaigns     Campaign[]
+  volunteerOpportunities VolunteerOpportunity[]
   bankAccounts  BankAccount[]
+}
+
+enum VolunteerOpportunityStatus {
+  OPEN
+  CLOSED
+}
+
+model VolunteerOpportunity {
+  id             String                       @id @default(cuid())
+  organisationId String
+  organisation   Organisation                 @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  role           String
+  description    String                       @default("")
+  date           DateTime                     @db.Date
+  location       String
+  slots          Int
+  status         VolunteerOpportunityStatus  @default(OPEN)
+  signups        VolunteerSignup[]
+  createdAt      DateTime                     @default(now()) @db.Timestamptz
+  updatedAt      DateTime                     @updatedAt @db.Timestamptz
+
+  @@index([organisationId, status, date])
+}
+
+model VolunteerSignup {
+  id            String               @id @default(cuid())
+  opportunityId String
+  opportunity   VolunteerOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  name          String
+  email         String
+  phone         String?
+  message       String               @default("")
+  consentedAt   DateTime             @default(now()) @db.Timestamptz
+  createdAt     DateTime             @default(now()) @db.Timestamptz
+
+  @@unique([opportunityId, email])
+  @@index([opportunityId, createdAt])
 }
 
 model OrganisationMember {

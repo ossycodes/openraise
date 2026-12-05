@@ -55,3 +55,9 @@ bank name must match the organisation's verified registered name. Withdrawals
 from organisation campaigns use those accounts and require the finance role;
 the normal 24-hour account hold, campaign freeze, provider and ledger checks
 still apply. Account numbers remain masked in dashboard responses.
+
+## Volunteer opportunities
+
+Owners, admins and editors can publish volunteer opportunities on the public
+profile and review contact details from the organisation dashboard. See
+[[Volunteer sign-ups]] for the sign-up flow and consent model.
