@@ -395,16 +395,17 @@ export class CampaignsService {
     return this.present(rows, true);
   }
 
-  async listOrganisationPublic(
-    organisationId: string,
-  ): Promise<PublicCampaign[]> {
+  async listOrganisationPublic(slug: string): Promise<PublicCampaign[]> {
     const exists = await this.prisma.organisation.findUnique({
-      where: { id: organisationId },
+      where: { slug },
       select: { id: true },
     });
     if (!exists) throw new NotFoundException('Organisation not found');
     const rows = await this.prisma.campaign.findMany({
-      where: { organisationId, status: { in: [...PUBLIC_STATUSES] } },
+      where: {
+        organisationId: exists.id,
+        status: { in: [...PUBLIC_STATUSES] },
+      },
       include,
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
     });

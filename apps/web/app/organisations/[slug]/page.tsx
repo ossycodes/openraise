@@ -8,7 +8,6 @@ import type { Campaign } from '../../_lib/campaign';
 import { jsonLd, readPublic } from '../../_lib/public-content';
 
 interface Profile {
-  id: string;
   slug: string;
   name: string;
   about: string;
@@ -55,7 +54,7 @@ export default async function OrganisationProfile({
   const org = await load((await params).slug);
   if (!org) notFound();
   const campaigns = await readPublic<Campaign[]>(
-    `/organisations/${encodeURIComponent(org.id)}/campaigns`,
+    `/organisations/${encodeURIComponent(org.slug)}/campaigns`,
   );
   return (
     <>
