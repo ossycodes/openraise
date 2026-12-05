@@ -49,6 +49,15 @@ export class RateLimitStore implements OnModuleDestroy {
       retryAfter: Math.max(1, Math.ceil(value[1] / 1000)),
     };
   }
+  async ping() {
+    const client = this.client();
+    if (client.status === 'wait')
+      this.connection ??= client.connect().finally(() => {
+        this.connection = undefined;
+      });
+    if (this.connection) await this.connection;
+    return client.ping();
+  }
   async onModuleDestroy() {
     this.redis?.disconnect();
   }

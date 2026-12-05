@@ -31,6 +31,7 @@ import { OrganisationsModule } from './organisations/organisations.module.js';
 import { OrganisationAccessModule } from './organisation-access/organisation-access.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { VolunteersModule } from './volunteers/volunteers.module.js';
+import { ObservabilityModule } from './observability/observability.module.js';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { VolunteersModule } from './volunteers/volunteers.module.js';
     OrganisationAccessModule,
     AiModule,
     VolunteersModule,
+    ObservabilityModule,
   ],
   controllers: [HealthController, SiteController],
 })
