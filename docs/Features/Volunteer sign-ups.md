@@ -1,5 +1,6 @@
 ---
-status: in-progress
+status: shipped
+shipped: 2026-12-05
 type: feature
 area: community
 milestone: 7
