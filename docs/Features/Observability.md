@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 type: feature
 area: ops
 milestone: 8
@@ -11,5 +11,6 @@ tags:
 
 # Observability
 
-Structured logs (pino), request ids, health and readiness endpoints, optional
-Sentry and OpenTelemetry, alerts on webhook failures and ledger mismatches.
+Structured JSON logs, correlated request IDs, process-local aggregate HTTP
+metrics, and liveness/readiness endpoints for PostgreSQL and configured Redis.
+External Sentry/OpenTelemetry integrations and alert delivery remain future work.

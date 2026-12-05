@@ -14,6 +14,8 @@ minor units (kobo, cents) sent as **strings** so BigInt survives JSON.
 | Method | Path | Auth | Returns |
 |---|---|---|---|
 | GET | `/health` | — | `{ "status": "ok" }` |
+| GET | `/health/ready` | — | `{ "status": "ready" }`; `503` if PostgreSQL or configured Redis is unavailable |
+| GET | `/health/metrics` | — | Process-local aggregate request counts and durations by method/status |
 
 ## Auth
 
