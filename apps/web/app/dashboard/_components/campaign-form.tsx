@@ -1,8 +1,10 @@
 'use client';
 
 import { SUPPORTED_CURRENCIES } from '@openraise/shared';
+import { useCallback, useRef } from 'react';
 import { decimalInput } from '../../_lib/campaign';
 import { saveCampaign, type FormState } from '../actions';
+import type { StoryDraft } from '../ai-actions';
 import {
   canChangeCurrency,
   canEdit,
@@ -12,6 +14,7 @@ import {
   type OwnerCampaign,
 } from '../_lib/types';
 import { useFormAction } from './use-form-action';
+import { AiStoryWriter } from './ai-story-writer';
 
 const CURRENCY_NAMES: Record<string, string> = {
   NGN: 'Nigerian naira (NGN)',
@@ -36,6 +39,15 @@ export function CampaignForm({
     pending,
     version,
   } = useFormAction<FormState>(saveCampaign, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  const applyStoryDraft = useCallback((draft: StoryDraft) => {
+    if (!formRef.current) return;
+    for (const key of ['title', 'summary', 'story'] as const) {
+      const field = formRef.current.elements.namedItem(key);
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+        field.value = draft[key];
+    }
+  }, []);
   const editable = !campaign || canEdit(campaign.status);
   const currencyLocked = !!campaign && !canChangeCurrency(campaign.status);
   const value = (name: string, fallback: string | null | undefined) =>
@@ -52,7 +64,15 @@ export function CampaignForm({
       : {};
 
   return (
-    <form action={action} className="campaign-form" noValidate key={version}>
+    <>
+      <AiStoryWriter
+        campaignId={campaign?.id}
+        initialAmount={campaign ? decimalInput(campaign.goalAmount) : (state.values?.goal ?? '')}
+        initialCurrency={campaign?.currency ?? state.values?.currency ?? 'NGN'}
+        onDraft={applyStoryDraft}
+        disabled={!editable}
+      />
+    <form action={action} className="campaign-form" noValidate key={version} ref={formRef}>
       {campaign && <input type="hidden" name="id" value={campaign.id} />}
       {organisationId && (
         <input type="hidden" name="organisationId" value={organisationId} />
@@ -250,5 +270,6 @@ export function CampaignForm({
         </div>
       )}
     </form>
+    </>
   );
 }

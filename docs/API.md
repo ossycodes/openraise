@@ -490,13 +490,19 @@ The admin detail also has `documentDeletedAt` when the retention policy
 photo must be submitted within a day; after that `POST /kyc` answers 400 on
 `documentKey` ("Upload the photo of your ID again").
 
-## AI social post drafts
+## AI drafts
 
 `POST /ai/campaigns/:id/social-posts` requires an authenticated campaign editor
 and a campaign with public status (`ACTIVE`, `PAUSED` or `ENDED`). The optional
 body is `{ "updateId": "..." }`; the update must belong to the campaign and
 must not be hidden. The response contains `x`, `whatsapp`, `instagram` and
 `facebook` draft strings. The public campaign URL is appended by the API.
+
+`POST /ai/story` requires authentication and accepts `who`, `what`, `amount`,
+`purpose` and a supported `currency`. It returns `{ title, summary, story }`;
+the API does not save or publish that draft. The creator can review and edit the
+values in the campaign form before saving. Answers are sent to the configured
+provider only when the user requests a draft.
 
 AI is disabled by default. Configure `AI_PROVIDER` (`openai-compatible` or
 `anthropic`), `AI_API_KEY` and `AI_MODEL` to enable it. OpenAI-compatible

@@ -14,8 +14,18 @@ export type SocialPostDrafts = {
   facebook: string;
 };
 
+export type StoryDraft = { title: string; summary: string; story: string };
+export type StoryInput = {
+  who: string;
+  what: string;
+  amount: string;
+  purpose: string;
+  currency: string;
+};
+
 export interface AiProvider {
   socialPosts(input: SocialPostInput): Promise<SocialPostDrafts>;
+  storyDraft(input: StoryInput): Promise<StoryDraft>;
 }
 
 export class AiProviderError extends Error {
