@@ -100,6 +100,7 @@ export class OrganisationsService {
     const org = await this.prisma.organisation.findUnique({
       where: { slug },
       select: {
+        id: true,
         slug: true,
         name: true,
         about: true,

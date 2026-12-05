@@ -6,13 +6,19 @@ import {
   AdminNameReviewController,
   BankAccountsController,
   BanksController,
+  OrganisationBankAccountsController,
 } from './bank-accounts.controller.js';
 import { BankAccountsService } from './bank-accounts.service.js';
 import { NameReviewService } from './name-review.js';
 
 @Module({
   imports: [PaymentsModule, KycModule],
-  controllers: [BanksController, BankAccountsController, AdminNameReviewController],
+  controllers: [
+    BanksController,
+    BankAccountsController,
+    OrganisationBankAccountsController,
+    AdminNameReviewController,
+  ],
   providers: [BankAccountsService, NameReviewService, RolesGuard],
   exports: [BankAccountsService],
 })

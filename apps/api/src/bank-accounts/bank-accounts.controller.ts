@@ -69,7 +69,8 @@ export class BankAccountsController {
   requestNameReview(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(nameReviewRequestSchema)) body: NameReviewRequest,
+    @Body(new ZodValidationPipe(nameReviewRequestSchema))
+    body: NameReviewRequest,
   ) {
     return this.nameReviews.request(user, id, body);
   }
@@ -103,8 +104,50 @@ export class BankAccountsController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<PublicBankAccount[]> {
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ): Promise<PublicBankAccount[]> {
     return this.accounts.remove(user, id);
+  }
+}
+
+/** Shared payout accounts for an organisation, managed by its finance team. */
+@Controller('organisations/:id/bank-accounts')
+@UseGuards(JwtAuthGuard)
+export class OrganisationBankAccountsController {
+  constructor(private readonly accounts: BankAccountsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.accounts.list(user, id);
+  }
+
+  @Post()
+  add(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(lookupSchema)) body: AccountLookup,
+  ) {
+    return this.accounts.add(user, body, id);
+  }
+
+  @Put(':accountId/default')
+  setDefault(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    return this.accounts.setDefault(user, accountId, id);
+  }
+
+  @Delete(':accountId')
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('accountId') accountId: string,
+  ) {
+    return this.accounts.remove(user, accountId, id);
   }
 }
 
@@ -117,7 +160,9 @@ export class AdminNameReviewController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  queue(@Query(new ZodValidationPipe(nameReviewQueueSchema)) query: NameReviewQueue) {
+  queue(
+    @Query(new ZodValidationPipe(nameReviewQueueSchema)) query: NameReviewQueue,
+  ) {
     return this.nameReviews.queue(query);
   }
 
@@ -133,7 +178,8 @@ export class AdminNameReviewController {
   decide(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(nameReviewDecisionSchema)) body: NameReviewDecision,
+    @Body(new ZodValidationPipe(nameReviewDecisionSchema))
+    body: NameReviewDecision,
   ) {
     return this.nameReviews.decide(user, id, body);
   }

@@ -28,6 +28,7 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
 import { UsersModule } from './users/users.module.js';
 import { KycModule } from './kyc/kyc.module.js';
 import { OrganisationsModule } from './organisations/organisations.module.js';
+import { OrganisationAccessModule } from './organisation-access/organisation-access.module.js';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { OrganisationsModule } from './organisations/organisations.module.js';
     CreatorMoneyModule,
     KycModule,
     OrganisationsModule,
+    OrganisationAccessModule,
   ],
   controllers: [HealthController, SiteController],
 })

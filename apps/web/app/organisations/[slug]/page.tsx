@@ -2,10 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BadgeCheck, Building2, ExternalLink, MapPin } from 'lucide-react';
 import { SiteFooter, SiteHeader } from '../../_components/site-header';
+import { CampaignTile } from '../../_components/campaign-tile';
 import { previewEnabled, webOrigin } from '../../_lib/campaign-server';
+import type { Campaign } from '../../_lib/campaign';
 import { jsonLd, readPublic } from '../../_lib/public-content';
 
 interface Profile {
+  id: string;
   slug: string;
   name: string;
   about: string;
@@ -31,7 +34,8 @@ export async function generateMetadata({
   if (!org) return { title: 'Not found', robots: { index: false } };
   return {
     title: org.name,
-    description: org.about.slice(0, 160) || `${org.name} raises money for good causes.`,
+    description:
+      org.about.slice(0, 160) || `${org.name} raises money for good causes.`,
     alternates: { canonical: `${webOrigin()}/organisations/${org.slug}` },
   };
 }
@@ -50,6 +54,9 @@ export default async function OrganisationProfile({
 }) {
   const org = await load((await params).slug);
   if (!org) notFound();
+  const campaigns = await readPublic<Campaign[]>(
+    `/organisations/${encodeURIComponent(org.id)}/campaigns`,
+  );
   return (
     <>
       <SiteHeader preview={previewEnabled()} />
@@ -88,7 +95,11 @@ export default async function OrganisationProfile({
             <li>On this site since {since.format(new Date(org.createdAt))}</li>
             {org.website && (
               <li>
-                <a href={org.website} target="_blank" rel="noopener noreferrer nofollow">
+                <a
+                  href={org.website}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                >
                   {org.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}{' '}
                   <ExternalLink size={13} aria-hidden="true" />
                 </a>
@@ -96,11 +107,31 @@ export default async function OrganisationProfile({
             )}
           </ul>
           {org.about ? (
-            org.about
-              .split(/\n{2,}/)
-              .map((p) => <p key={p}>{p}</p>)
+            org.about.split(/\n{2,}/).map((p) => <p key={p}>{p}</p>)
           ) : (
             <p>This organisation hasn’t added a description yet.</p>
+          )}
+        </section>
+        <section
+          className="discovery-section"
+          aria-labelledby="org-campaigns-title"
+        >
+          <div className="section-heading">
+            <div>
+              <div className="section-eyebrow">Fundraising</div>
+              <h2 id="org-campaigns-title">Campaigns</h2>
+            </div>
+          </div>
+          {campaigns?.length ? (
+            <div className="campaign-grid">
+              {campaigns.map((campaign) => (
+                <CampaignTile key={campaign.id} campaign={campaign} />
+              ))}
+            </div>
+          ) : (
+            <p className="empty-state">
+              This organisation has no public campaigns yet.
+            </p>
           )}
         </section>
       </main>

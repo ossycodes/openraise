@@ -74,15 +74,17 @@ ids and slugs can't be probed. See [[Campaigns]].
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
 | POST | `/campaigns` | Bearer | `{ title, categorySlug, goalAmount, currency?, summary?, story?, beneficiaryName?, location?, endsAt? }` | 201, a `DRAFT` |
+| POST | `/organisations/:id/campaigns` | Organisation editor | Same as campaign creation | 201, a `DRAFT` owned by the organisation |
+| GET | `/organisations/:id/campaigns` | — | — | Published campaigns for the organisation |
 | GET | `/campaigns` | — | `?category=&featured=&page=&limit=` (limit ≤ 50) | `{ items, page, limit, total }`; `ACTIVE` only, newest first |
 | GET | `/short-links/:code` | — | 5-character code, any case | `{ slug }` for a public campaign (cached 5 minutes); 404 for unknown, malformed or unpublished. The web app's `/c/<code>` redirects with it |
 | GET | `/campaigns/recently-funded` | — | `?limit=` (1–12, default 6) | `{ items }`: public campaigns (`ACTIVE` or `ENDED`) whose ledger-confirmed donations reached the goal, each with `fundedAt` (when the running total first reached it), most recently funded first |
-| GET | `/campaigns/mine` | Bearer | — | Every campaign you own, any status |
+| GET | `/campaigns/mine` | Bearer | — | Personal campaigns and campaigns in organisations you belong to, any status |
 | GET | `/campaigns/:slug` | Optional | — | Public if `ACTIVE`, `PAUSED` or `ENDED`; otherwise owner and admins only |
-| PATCH | `/campaigns/:id` | Owner | Any create field; `null` clears optional ones | 200; 409 while in review or once ended, or when changing currency after submit |
-| DELETE | `/campaigns/:id` | Owner | — | 204; drafts only (409 otherwise) |
-| POST | `/campaigns/:id/submit` | Owner | — | `PENDING_REVIEW`; 403 if email unverified; 400 listing what's missing |
-| POST | `/campaigns/:id/pause` / `resume` / `end` | Owner | — | New status; 409 if not allowed from the current one |
+| PATCH | `/campaigns/:id` | Owner or organisation editor | Any create field; `null` clears optional ones | 200; 409 while in review or once ended, or when changing currency after submit |
+| DELETE | `/campaigns/:id` | Owner or organisation editor | — | 204; drafts only (409 otherwise) |
+| POST | `/campaigns/:id/submit` | Owner or organisation editor | — | `PENDING_REVIEW`; verification required; 400 listing what's missing |
+| POST | `/campaigns/:id/pause` / `resume` / `end` | Owner or organisation editor | — | New status; 409 if not allowed from the current one |
 | POST | `/campaigns/:id/approve` | Admin | — | `ACTIVE`, sets `publishedAt` |
 | POST | `/campaigns/:id/reject` | Admin | `{ reason }` | `REJECTED`; the reason is shown to the owner |
 
@@ -112,8 +114,10 @@ Uploading is two steps: `PUT` the file to `uploadUrl` with exactly the
 
 ## Payout bank accounts
 
-All Bearer; every account is the signed-in user's own (others answer 404).
-503 when the deployment has payments disabled; 502 when the provider fails.
+All Bearer; personal accounts are private to the signed-in user. Organisation
+accounts are visible to that organisation's finance roles and must match its
+verified registered name. 503 when the deployment has payments disabled; 502
+when the provider fails.
 See [[Bank accounts]].
 
 | Method | Path | Body | Returns |
@@ -125,6 +129,10 @@ See [[Bank accounts]].
 | PUT | `/bank-accounts/:id/default` | — | Account list |
 | DELETE | `/bank-accounts/:id` | — | Account list (removed accounts are kept for history); cancels a waiting name review |
 | POST | `/bank-accounts/:id/name-review` | `{ explanation }` (10–500) | 201 own review; 403 `IDENTITY_UNVERIFIED`; 404 not yours; 409 already payable or a review already waiting |
+| GET | `/organisations/:id/bank-accounts` | Finance role | — | Active organisation accounts; verified-name status and masked numbers |
+| POST | `/organisations/:id/bank-accounts` | Finance role | `{ bankCode, accountNumber }` | 201 shared account; verified registered name must match the bank result |
+| PUT | `/organisations/:id/bank-accounts/:accountId/default` | Finance role | — | Organisation account list |
+| DELETE | `/organisations/:id/bank-accounts/:accountId` | Finance role | — | Organisation account list; account remains on withdrawal history |
 
 An account:
 
@@ -245,9 +253,9 @@ campaigns and Nigerian bank accounts; there is no currency conversion.
 
 | Method | Path | Auth | Body / result |
 |---|---|---|---|
-| POST | `/campaigns/:id/withdrawals/quote` | Owner Bearer | `{ amount }` → fee breakdown, available balance, freeze and support flags; creates nothing |
-| POST | `/campaigns/:id/withdrawals` | Verified owner Bearer | `{ amount, bankAccountId, expectedFee }` + random UUID v4 `Idempotency-Key` → saved withdrawal and status, 201 |
-| GET | `/campaigns/:id/withdrawals?page=1` | Owner Bearer | Private `{ items, page, hasMore }`, 20 per page |
+| POST | `/campaigns/:id/withdrawals/quote` | Campaign owner or organisation finance role | `{ amount }` → fee breakdown, available balance, freeze and support flags; creates nothing |
+| POST | `/campaigns/:id/withdrawals` | Verified owner or organisation finance role | `{ amount, bankAccountId, expectedFee }` + random UUID v4 `Idempotency-Key` → saved withdrawal and status, 201 |
+| GET | `/campaigns/:id/withdrawals?page=1` | Campaign owner or organisation finance role | Private `{ items, page, hasMore }`, 20 per page |
 | GET | `/withdrawals/:id` | Requesting owner Bearer | Private status, immutable fees and masked bank snapshot; 404 for others |
 | PUT | `/admin/campaigns/:id/payout-freeze` | Admin Bearer | `{ frozen, reason }` → current freeze; every change is audited |
 | GET | `/admin/withdrawals/review?page=1` | Admin Bearer | Uncertain, flagged, initialization older than one minute and pending older than 24 hours; includes merchant/provider identifiers for reconciliation |

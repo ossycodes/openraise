@@ -24,11 +24,18 @@ const CURRENCY_NAMES: Record<string, string> = {
 export function CampaignForm({
   campaign,
   categories,
+  organisationId,
 }: {
   campaign?: OwnerCampaign;
   categories: Category[];
+  organisationId?: string;
 }) {
-  const { state, run: action, pending, version } = useFormAction<FormState>(saveCampaign, {});
+  const {
+    state,
+    run: action,
+    pending,
+    version,
+  } = useFormAction<FormState>(saveCampaign, {});
   const editable = !campaign || canEdit(campaign.status);
   const currencyLocked = !!campaign && !canChangeCurrency(campaign.status);
   const value = (name: string, fallback: string | null | undefined) =>
@@ -47,6 +54,9 @@ export function CampaignForm({
   return (
     <form action={action} className="campaign-form" noValidate key={version}>
       {campaign && <input type="hidden" name="id" value={campaign.id} />}
+      {organisationId && (
+        <input type="hidden" name="organisationId" value={organisationId} />
+      )}
       {currencyLocked && (
         <input type="hidden" name="lockedCurrency" value={campaign!.currency} />
       )}
@@ -116,7 +126,10 @@ export function CampaignForm({
               name="goal"
               inputMode="decimal"
               required
-              defaultValue={value('goal', campaign ? decimalInput(campaign.goalAmount) : '')}
+              defaultValue={value(
+                'goal',
+                campaign ? decimalInput(campaign.goalAmount) : '',
+              )}
               placeholder="500000"
               {...invalid('goal')}
             />

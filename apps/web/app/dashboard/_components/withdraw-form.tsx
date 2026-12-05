@@ -13,11 +13,13 @@ export function WithdrawForm({
   currency,
   available,
   accounts,
+  organisationId,
 }: {
   campaignId: string;
   currency: Currency;
   available: string;
   accounts: BankAccount[];
+  organisationId?: string | null;
 }) {
   const {
     state,
@@ -34,7 +36,15 @@ export function WithdrawForm({
     return (
       <p className="field-hint">
         Add the bank account you want to be paid into first.{' '}
-        <Link href="/dashboard/payouts">Add a payout account</Link>
+        <Link
+          href={
+            organisationId
+              ? `/dashboard/organisations/${encodeURIComponent(organisationId)}`
+              : '/dashboard/payouts'
+          }
+        >
+          Add a payout account
+        </Link>
       </p>
     );
 
@@ -47,7 +57,15 @@ export function WithdrawForm({
         </p>
         <form action={action}>
           <input type="hidden" name="campaignId" value={campaignId} />
-          <button type="submit" name="intent" value="edit" className="text-button">
+          {organisationId && (
+            <input type="hidden" name="organisationId" value={organisationId} />
+          )}
+          <button
+            type="submit"
+            name="intent"
+            value="edit"
+            className="text-button"
+          >
             Make another withdrawal
           </button>
         </form>
@@ -95,7 +113,9 @@ export function WithdrawForm({
             className="primary-button"
             disabled={pending}
           >
-            {pending ? 'Requesting…' : `Withdraw ${money(state.quote.netPaidOut)}`}
+            {pending
+              ? 'Requesting…'
+              : `Withdraw ${money(state.quote.netPaidOut)}`}
           </button>
           <button
             type="submit"
@@ -110,7 +130,8 @@ export function WithdrawForm({
       </form>
     );
 
-  const defaultAccount = state.bankAccountId ?? (usable.find((a) => a.isDefault) ?? usable[0]).id;
+  const defaultAccount =
+    state.bankAccountId ?? (usable.find((a) => a.isDefault) ?? usable[0]).id;
   return (
     <form action={action} className="withdraw-form" noValidate key={version}>
       <input type="hidden" name="campaignId" value={campaignId} />
@@ -132,7 +153,11 @@ export function WithdrawForm({
         </div>
         <div className="form-field">
           <label htmlFor="withdraw-account">Pay into</label>
-          <select id="withdraw-account" name="bankAccountId" defaultValue={defaultAccount}>
+          <select
+            id="withdraw-account"
+            name="bankAccountId"
+            defaultValue={defaultAccount}
+          >
             {usable.map((a) => {
               const waiting = new Date(a.payoutsAvailableAt).getTime() > now;
               return (
@@ -151,7 +176,13 @@ export function WithdrawForm({
         </p>
       )}
       <div className="form-actions">
-        <button type="submit" name="intent" value="review" className="primary-button" disabled={pending}>
+        <button
+          type="submit"
+          name="intent"
+          value="review"
+          className="primary-button"
+          disabled={pending}
+        >
           {pending ? 'Checking…' : 'Review withdrawal'}
         </button>
       </div>

@@ -5,7 +5,12 @@ import { categories } from '../../_lib/data';
 
 export const metadata = { title: 'New campaign' };
 
-export default async function NewCampaignPage() {
+export default async function NewCampaignPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ organisationId?: string }>;
+}) {
+  const organisationId = (await searchParams).organisationId;
   return (
     <>
       <Link href="/dashboard" className="back-link">
@@ -22,7 +27,10 @@ export default async function NewCampaignPage() {
         </div>
       </div>
       <div className="dashboard-panel">
-        <CampaignForm categories={await categories()} />
+        <CampaignForm
+          categories={await categories()}
+          organisationId={organisationId}
+        />
       </div>
     </>
   );

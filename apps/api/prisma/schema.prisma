@@ -18,20 +18,20 @@ model User {
   reportModerationActions ReportModerationAction[]
   campaignReviews         CampaignReview[]
   campaignUpdates         CampaignUpdate[]
-  id                      String                   @id @default(cuid())
+  id                      String                     @id @default(cuid())
   /// Always stored lower-cased and trimmed
-  email                   String                   @unique
+  email                   String                     @unique
   name                    String
   /// "scrypt$N$r$p$salt$hash" (base64 salt and hash)
   passwordHash            String
-  role                    Role                     @default(USER)
-  emailVerifiedAt         DateTime?                @db.Timestamptz
+  role                    Role                       @default(USER)
+  emailVerifiedAt         DateTime?                  @db.Timestamptz
   /// Stamped into every access token; bumping it signs out every device
-  tokenVersion            Int                      @default(0)
-  createdAt               DateTime                 @default(now()) @db.Timestamptz
-  updatedAt               DateTime                 @updatedAt @db.Timestamptz
+  tokenVersion            Int                        @default(0)
+  createdAt               DateTime                   @default(now()) @db.Timestamptz
+  updatedAt               DateTime                   @updatedAt @db.Timestamptz
   /// Google's stable account id ("sub"), set on first Google sign-in
-  googleSubject           String?                  @unique
+  googleSubject           String?                    @unique
   refreshTokens           RefreshToken[]
   emailTokens             EmailToken[]
   donations               Donation[]
@@ -39,14 +39,14 @@ model User {
   bankAccounts            BankAccount[]
   withdrawals             Withdrawal[]
   payoutFreezeEvents      PayoutFreezeEvent[]
-  identityVerifications   IdentityVerification[]   @relation("IdentitySubject")
-  identityDecisions       IdentityVerification[]   @relation("IdentityReviewer")
-  payoutNameReviews       PayoutNameReview[]       @relation("PayoutNameSubject")
-  payoutNameDecisions     PayoutNameReview[]       @relation("PayoutNameReviewer")
+  identityVerifications   IdentityVerification[]     @relation("IdentitySubject")
+  identityDecisions       IdentityVerification[]     @relation("IdentityReviewer")
+  payoutNameReviews       PayoutNameReview[]         @relation("PayoutNameSubject")
+  payoutNameDecisions     PayoutNameReview[]         @relation("PayoutNameReviewer")
   identityUploads         IdentityDocumentUpload[]
-  organisationsCreated    Organisation[]           @relation("OrganisationCreator")
+  organisationsCreated    Organisation[]             @relation("OrganisationCreator")
   organisationMemberships OrganisationMember[]
-  organisationInvitesSent OrganisationInvite[]     @relation("OrganisationInviter")
+  organisationInvitesSent OrganisationInvite[]       @relation("OrganisationInviter")
   organisationChecksSent  OrganisationVerification[] @relation("OrgVerificationSubmitter")
   organisationChecksDone  OrganisationVerification[] @relation("OrgVerificationReviewer")
 }
@@ -112,20 +112,22 @@ enum OrganisationRole {
 /// An NGO, charity, church or company that raises money as a group. Always
 /// has at least one OWNER (enforced in the service under a row lock).
 model Organisation {
-  id          String               @id @default(cuid())
+  id            String                     @id @default(cuid())
   /// Public URL segment, fixed at creation, like campaign slugs
-  slug        String               @unique
-  name        String
-  about       String               @default("")
-  website     String?
-  location    String?
-  createdById String
-  createdBy   User                 @relation("OrganisationCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime             @default(now()) @db.Timestamptz
-  updatedAt   DateTime             @updatedAt @db.Timestamptz
+  slug          String                     @unique
+  name          String
+  about         String                     @default("")
+  website       String?
+  location      String?
+  createdById   String
+  createdBy     User                       @relation("OrganisationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime                   @default(now()) @db.Timestamptz
+  updatedAt     DateTime                   @updatedAt @db.Timestamptz
   members       OrganisationMember[]
   invites       OrganisationInvite[]
   verifications OrganisationVerification[]
+  campaigns     Campaign[]
+  bankAccounts  BankAccount[]
 }
 
 model OrganisationMember {
@@ -266,12 +268,15 @@ model IdentityVerification {
 
 /// Where a user's withdrawals are paid. Removed accounts are kept for history.
 model BankAccount {
-  id                 String    @id @default(cuid())
+  id                 String        @id @default(cuid())
   userId             String
-  user               User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user               User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Null for personal payout accounts; organisation accounts are shared by its finance team.
+  organisationId     String?
+  organisation       Organisation? @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   /// ISO country; Nigerian bank accounts only for now
-  country            String    @default("NG")
-  currency           String    @default("NGN")
+  country            String        @default("NG")
+  currency           String        @default("NGN")
   bankCode           String
   bankName           String
   /// 10-digit NUBAN; responses only ever show the last 4 digits
@@ -285,16 +290,17 @@ model BankAccount {
   recipientUsable    Boolean
   /// Fuzzy match of the resolved name against the user's name (KYC name later)
   nameMatchesProfile Boolean
-  isDefault          Boolean   @default(false)
+  isDefault          Boolean       @default(false)
   /// New accounts can't receive withdrawals until this time (24-hour hold)
-  payoutsAvailableAt DateTime  @db.Timestamptz
-  removedAt          DateTime? @db.Timestamptz
-  createdAt          DateTime  @default(now()) @db.Timestamptz
+  payoutsAvailableAt DateTime      @db.Timestamptz
+  removedAt          DateTime?     @db.Timestamptz
+  createdAt          DateTime      @default(now()) @db.Timestamptz
 
   withdrawals Withdrawal[]
   nameReviews PayoutNameReview[]
 
   @@index([userId, removedAt])
+  @@index([organisationId, removedAt])
 }
 
 model RefreshToken {
@@ -358,6 +364,9 @@ model Campaign {
   shortCode               String                       @unique @default(dbgenerated("campaign_short_code()"))
   ownerId                 String
   owner                   User                         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  /// Set once at creation for campaigns raised by an organisation.
+  organisationId          String?
+  organisation            Organisation?                @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   categoryId              String
   category                Category                     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   title                   String
@@ -397,6 +406,7 @@ model Campaign {
   @@index([status, publishedAt])
   @@index([categoryId, status])
   @@index([ownerId])
+  @@index([organisationId, status])
   @@index([searchVector], type: Gin)
 }
 
@@ -648,9 +658,9 @@ enum WithdrawalStatus {
 
 model Withdrawal {
   /// One successor per failed payout; prevents duplicate administrator retries.
-  retryOfId String? @unique
-  retryOf Withdrawal? @relation("WithdrawalRetry", fields: [retryOfId], references: [id], onDelete: Restrict)
-  retry Withdrawal? @relation("WithdrawalRetry")
+  retryOfId               String?            @unique
+  retryOf                 Withdrawal?        @relation("WithdrawalRetry", fields: [retryOfId], references: [id], onDelete: Restrict)
+  retry                   Withdrawal?        @relation("WithdrawalRetry")
   id                      String             @id @default(cuid())
   campaignId              String
   campaign                Campaign           @relation(fields: [campaignId], references: [id], onDelete: Restrict)
@@ -822,8 +832,8 @@ model AuditEvent {
 
 /// Public branding and prospective fees; credentials always stay in env.
 model DeploymentSettings {
-  id String @id
-  values Json
-  version Int @default(1)
+  id        String   @id
+  values    Json
+  version   Int      @default(1)
   updatedAt DateTime @updatedAt @db.Timestamptz
 }

@@ -7,6 +7,7 @@ export type CampaignStatus =
 export interface OwnerCampaign {
   id: string;
   slug: string;
+  organisationId?: string | null;
   title: string;
   summary: string;
   story: string;
