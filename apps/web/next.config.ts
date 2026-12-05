@@ -3,6 +3,8 @@ const storage = new URL(
   process.env.STORAGE_PUBLIC_URL ?? 'http://localhost:8333/openraise',
 );
 const nextConfig: NextConfig = {
+  output: 'standalone',
+  outputFileTracingRoot: process.cwd() + '/../..',
   transpilePackages: ['@openraise/shared'],
   ...(process.env.CAMPAIGN_PREVIEW === 'true'
     ? { devIndicators: false as const }

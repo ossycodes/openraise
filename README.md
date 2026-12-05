@@ -419,6 +419,13 @@ pnpm dev                        # API on :4000, web on :3000
 | Mailpit (dev inbox)    | http://localhost:8025                     |
 | S3 storage (SeaweedFS) | http://localhost:8333                     |
 
+## Production deployment
+
+For a self-hosted Docker deployment, follow the
+[production deployment runbook](docs/Runbooks/Production%20deployment.md). It
+covers production configuration, startup, upgrades, and PostgreSQL backup and
+restore.
+
 ## Scripts
 
 | Command          | What it does                                                 |
