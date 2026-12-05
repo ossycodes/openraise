@@ -1,0 +1,14 @@
+.git
+.next
+.pnpm-store
+.playwright-mcp
+1kstakingpowerbot
+node_modules
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!.env.production.example
+docs/.obsidian
+docs/.trash
